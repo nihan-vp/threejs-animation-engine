@@ -149,7 +149,8 @@ export function createEpisode(engine) {
     new THREE.ExtrudeGeometry(rectShape(-PLUG.hw, PLUG.y0, PLUG.hw, PLUG.y1), {
       depth: PLUG.front - PLUG.back, bevelEnabled: false, curveSegments: 8
     }),
-    balls.brassOuter
+    // dark steel so the brass key + brass key pins pop against the plug (gold rule: high contrast)
+    balls.darkSteel
   );
   plug.position.z = PLUG.back;
   section.add(plug);
@@ -298,7 +299,7 @@ export function createEpisode(engine) {
       titles: [{ from: 0.1, text: 'THE CUTAWAY', color: '#29C7F2', sizePx: 92 }],
       captions: [{ from: 0, text: 'five spring-loaded pins block the plug' }],
       look: { lighting: 'warmKey', dof: { focus: [0, 0.6, 0], range: 1.6, blurPx: 8 } },
-      camera: { from: [0.15, 0.8, 5.3, 0, 0.6, 0], to: [-0.08, 0.75, 5.0, 0, 0.58, 0] },
+      camera: { from: [0.15, 0.8, 5.3, 0, 0.6, 0], to: [-0.08, 0.75, 5.2, 0, 0.58, 0] },
       update: (lc) => {
         const s = swapToCutaway(0.25, 1.15, lc);
         exterior.visible = s.solidScale > 0.02;
@@ -320,7 +321,7 @@ export function createEpisode(engine) {
       titles: [{ from: 0.1, text: 'STEP 1: THE KEY', color: '#DF6A38', sizePx: 86 }],
       captions: [{ from: 0, text: 'every notch lifts its pin to the line' }],
       look: { lighting: 'warmKey', dof: { focus: [0, 0.45, 0], range: 1.2, blurPx: 8 } },
-      camera: { from: [-0.08, 0.75, 5.0, 0, 0.58, 0], to: [0.0, 0.66, 4.6, 0, 0.5, 0] },
+      camera: { from: [-0.08, 0.75, 5.2, 0, 0.58, 0], to: [0.0, 0.66, 5.0, 0, 0.5, 0] },
       update: (lc) => {
         showSection();
         const tx = KEY_START_X * (1 - smoothstep(0.3, 2.9, lc));
@@ -334,7 +335,7 @@ export function createEpisode(engine) {
       titles: [{ from: 0.1, text: 'STEP 2: ALIGN', color: '#4DA6FF', sizePx: 86 }],
       captions: [{ from: 0, text: 'the gaps all meet at one line' }],
       look: { lighting: 'coolLab', dof: { focus: [0, 0.49, 0], range: 0.9, blurPx: 7 } },
-      camera: { from: [0.0, 0.66, 4.6, 0, 0.5, 0], to: [0.0, 0.6, 4.3, 0, 0.47, 0] },
+      camera: { from: [0.0, 0.66, 5.0, 0, 0.5, 0], to: [0.0, 0.6, 4.9, 0, 0.47, 0] },
       update: (lc, t) => {
         showSection();
         key.visible = true;
@@ -352,7 +353,7 @@ export function createEpisode(engine) {
       look: { lighting: { from: 'coolLab', to: 'warmKey' }, dof: { focus: [0.1, 0.45, 0], range: 1.2, blurPx: 9 } },
       triggers: [{ fx: fxSparks, at: 1.5 }, { fx: fxRing, at: 1.55 }],
       shake: { at: 1.55, amp: 0.03, dur: 0.45 },
-      camera: { from: [0.0, 0.6, 4.3, 0, 0.47, 0], to: [0.12, 0.66, 4.7, 0.05, 0.5, 0] },
+      camera: { from: [0.0, 0.6, 4.9, 0, 0.47, 0], to: [0.12, 0.66, 5.15, 0.05, 0.5, 0] },
       update: (lc) => {
         showSection();
         key.visible = true;
@@ -369,7 +370,7 @@ export function createEpisode(engine) {
       captions: [{ from: 0, text: 'one wrong pin and it never opens' }],
       look: { lighting: { from: 'warmKey', to: 'goldenHour' }, dof: { focus: [0, 0.9, 0], range: 1.8, blurPx: 11 } },
       triggers: [{ fx: fxDust, at: 0.7 }, { fx: fxConfetti, at: 0.9 }],
-      camera: { from: [0.12, 0.66, 4.7, 0.05, 0.5, 0], to: [0.0, 0.9, 5.7, 0, 0.68, 0] },
+      camera: { from: [0.12, 0.66, 5.15, 0.05, 0.5, 0], to: [0.0, 0.9, 5.7, 0, 0.68, 0] },
       update: (lc) => {
         showSection();
         key.visible = true;
