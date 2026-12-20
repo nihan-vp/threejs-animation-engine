@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nihan 3D Biomechanical Rig Studio — Comic Ink Edition</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0F172A;
+      color: #F8FAFC;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #viewport-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #090D16;
+      position: relative;
+      padding: 0;
+    }
+    canvas { display: block; }
+    #hud { display: none; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport-wrap"></div>
+  <div id="hud"></div>
+
+  <script type="module">
+    import { CoreEngine } from './core/Engine.js';
+    import { ComicOverlay } from './core/ComicOverlay.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const epName = params.get('episode') || 'codebruh_showcase';
+    const epMod = await import(`./episodes/${epName}.js`);
+    const { createEpisode, episodeMeta } = epMod;
+
+    const wrap = document.getElementById('viewport-wrap');
+    const engine = new CoreEngine(wrap, {
+      fps: episodeMeta.fps || 30,
+      durationSec: episodeMeta.durationSec || episodeMeta.duration || 10,
+      comicInk: true,
+      inkOptions: episodeMeta.inkOptions || {
+        lineWidth: 1.45,
+        depthThreshold: 0.25,
+        normalThreshold: 0.45,
+        inkColor: '#14161B'
+      }
+    });
+
+    const overlay = new ComicOverlay(wrap);
+    const ep = createEpisode(engine);
+
+    engine.onUpdate = (t) => {
+      ep.update(t);
+      if (ep.getOverlay) {
+        const ov = ep.getOverlay(t, engine) || {};
+        if (ov.rich) {
+          overlay.updateRich(ov);
+        } else {
+          overlay.update(ov.word, ov.labels);
+        }
+      }
+    };
+
+    window.__EPISODE__ = { ep, engine }; // used by scripts/check_layout.py (state-leak test)
+    window.__QA_CAMERAS__ = ep.qaCameras || [];
+    window.__QA_SHOTS__ = ep.qaShots || null;
+    window.__READY__ = ep.readyPromise || Promise.resolve();
+    engine.playing = false;
+    engine.seekFrame(0);
+  </script>
+</body>
+</html>

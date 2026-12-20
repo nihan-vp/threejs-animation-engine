@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Render / QA output
+out/
+*.mp4
+*.wav
+
+# Python
+__pycache__/
+*.py[cod]
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local env / logs
+.env
+*.log
