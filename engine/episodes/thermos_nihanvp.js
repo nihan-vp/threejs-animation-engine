@@ -243,6 +243,7 @@ export function createEpisode(engine) {
     aura.setReveal(0);
     mug.visible = false;
     steam.visible = false;
+    steam.position.set(-0.66, 0.36, 0.05); // reset — finale beat moves it; seeks must not depend on order
     flaskShadow.mesh.visible = false;
     mugShadow.mesh.visible = false;
     mirrors.forEach((m) => (m.visible = false));
