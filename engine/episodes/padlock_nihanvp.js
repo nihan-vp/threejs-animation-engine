@@ -2,6 +2,11 @@
 // Follows the production pipeline: contextual bench env, true ExtrudeGeometry +45° hatch
 // cutaway, BuildupKit stages, shear-line alignment derived from the key profile itself
 // (pins ride the key geometry — no hand-keyed positions, fully deterministic).
+// Logic chain (each beat's last action causes the next):
+//   hook: key arrives -> cutaway: pins assemble against springs -> key: wrong key JAMS,
+//   correct key seats -> align: drivers snap level at the shear line ->
+//   turn: bow+cam rotate, catch drops off the shackle flange -> open: shackle releases
+//   on its captive leg, aura + confetti.
 import * as THREE from 'three';
 import { createWorkbenchEnv } from '../world/StoryEnvironments.js';
 import { createCalloutPlate } from '../world/AncProps.js';
@@ -42,6 +47,7 @@ const SPRING = { len: 0.30, r: 0.045, coils: 5, tube: 0.013 };
 const KEY_START_X = -2.2;
 const PIN_Z = 0.22;
 const KEY_Z = 0.215;
+const RISE = 0.30;                 // assembly rise height (pins push springs up)
 
 // Key top profile (local x → top y). Seated (tx=0) each tooth top equals SHEAR_Y - PIN_LEN[i],
 // so driver bottoms land exactly on the shear line — alignment is emergent, not animated.
@@ -50,17 +56,24 @@ const TOP_PTS = [
   [0.0, 0.32], [0.13, 0.28], [0.26, 0.36], [0.39, 0.28], [0.52, 0.33],
   [0.64, 0.26], [0.72, 0.24]
 ];
+// Wrong key: tooth 1 too low (driver 1 crosses the shear → jam) + tooth 2 too tall
+// (driver 2 shoved above the line, spring crushed) — looks *almost* right, fails mechanically.
+const TOP_PTS_WRONG = TOP_PTS.map(([x, y]) => {
+  if (x === -0.26) return [x, y - 0.06];
+  if (x === 0.0) return [x, y + 0.07];
+  return [x, y];
+});
 
-function profileHeight(lx) {
-  if (lx <= TOP_PTS[0][0] || lx >= TOP_PTS[TOP_PTS.length - 1][0]) return KEY_BOT;
-  for (let i = 1; i < TOP_PTS.length; i++) {
-    const [x0, y0] = TOP_PTS[i - 1];
-    const [x1, y1] = TOP_PTS[i];
+function profileHeight(lx, pts = TOP_PTS) {
+  if (lx <= pts[0][0] || lx >= pts[pts.length - 1][0]) return KEY_BOT;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
     if (lx <= x1) return y0 + (y1 - y0) * ((lx - x0) / (x1 - x0));
   }
   return KEY_BOT;
 }
-const pinBottomsFor = (tx) => CH_X.map((x) => profileHeight(x - tx));
+const pinBottomsFor = (tx, pts = TOP_PTS) => CH_X.map((x) => profileHeight(x - tx, pts));
 
 function roundedRectShape(x0, y0, x1, y1, r) {
   const s = new THREE.Shape();
@@ -84,6 +97,26 @@ const rectShape = (x0, y0, x1, y1) => {
   s.closePath();
   return s;
 };
+
+// Cam disc: circle with a raised lobe pointing UP at rest (rest angle 90°).
+function camShape(rBase = 0.09, rLobe = 0.155, a0 = Math.PI * 0.28, a1 = Math.PI * 0.72) {
+  const s = new THREE.Shape();
+  const N = 48;
+  for (let i = 0; i <= N; i++) {
+    const a = -Math.PI + (i / N) * Math.PI * 2;
+    // lobe smoothly blended around the top (π/2)
+    const d = Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2));
+    const inLobe = a > a0 && a < a1;
+    const blend = inLobe ? Math.max(0, 1 - Math.abs(d) / ((a1 - a0) / 2 + 0.35)) : 0;
+    const r = rBase + (rLobe - rBase) * smoothstep(0, 1, blend);
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) s.moveTo(x, y);
+    else s.lineTo(x, y);
+  }
+  s.closePath();
+  return s;
+}
 
 export function createEpisode(engine) {
   const scene = engine.scene;
@@ -120,15 +153,28 @@ export function createEpisode(engine) {
   exterior.add(keySlot);
   lock.add(exterior);
 
-  // ---------------------------------------------------------------- shackle (always present)
+  // ---------------------------------------------------------------- shackle (always present) + section stubs
+  // Wide arch: legs at ±0.67 so they sit outside the pin channels (gold-standard spacing).
   const shackleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.34, 1.05, 0), new THREE.Vector3(-0.34, 1.30, 0),
-    new THREE.Vector3(-0.27, 1.55, 0), new THREE.Vector3(0, 1.66, 0),
-    new THREE.Vector3(0.27, 1.55, 0), new THREE.Vector3(0.34, 1.30, 0),
-    new THREE.Vector3(0.34, 1.05, 0)
+    new THREE.Vector3(-0.67, 1.05, 0), new THREE.Vector3(-0.67, 1.33, 0),
+    new THREE.Vector3(-0.5, 1.57, 0), new THREE.Vector3(0, 1.67, 0),
+    new THREE.Vector3(0.5, 1.57, 0), new THREE.Vector3(0.67, 1.33, 0),
+    new THREE.Vector3(0.67, 1.05, 0)
   ]);
   const shackleGeo = new THREE.TubeGeometry(shackleCurve, 64, 0.07, 12, false);
-  const shackle = new THREE.Mesh(shackleGeo, steelBody);
+  const shackle = new THREE.Group();
+  shackle.add(new THREE.Mesh(shackleGeo, steelBody));
+  // Section-view leg stubs (children of the shackle so they move with it).
+  // Right leg has the downward flange the catch holds; left leg is captive (plain).
+  const stubMat = steelBody;
+  const addStub = (x0, y0, x1, y1) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), stubMat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.02);
+    shackle.add(m);
+  };
+  addStub(-0.74, 0.605, -0.6, 1.06);           // left (captive) leg
+  addStub(0.6, 0.685, 0.74, 1.06);             // right leg upper
+  addStub(0.52, 0.605, 0.66, 0.685);           // right leg flange (rests on the catch)
   lock.add(shackle);
 
   // ---------------------------------------------------------------- section (CAD cutaway)
@@ -138,6 +184,10 @@ export function createEpisode(engine) {
     BODY.depth, steelBody, hatchSteel, 1.9
   );
   section.add(bodyPart.group);
+  // keyway port through the left wall (matches the hook keyhole — consistent axis)
+  const port = new THREE.Mesh(new THREE.PlaneGeometry(0.095, 0.24), keywayMat);
+  port.position.set(-0.75, 0.35, 0.012);
+  section.add(port);
   // pin-channel voids cut into the hatched face
   CH_X.forEach((x) => {
     const slot = new THREE.Mesh(new THREE.PlaneGeometry(CH_W, CH_TOP - SHEAR_Y), slotMat);
@@ -161,15 +211,25 @@ export function createEpisode(engine) {
   const shearLine = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.018, 0.02), lineMat);
   shearLine.position.set(0, SHEAR_Y, 0.24);
   section.add(shearLine);
-  lock.add(section);
 
-  // ---------------------------------------------------------------- bolt (latch)
-  const boltAnchor = new THREE.Group();
-  boltAnchor.position.set(0.6, 0.32, 0);
-  const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.24), steelBody);
-  bolt.position.x = 0.18;
-  boltAnchor.add(bolt);
-  lock.add(boltAnchor);
+  // ---- plug-tail cam + catch (the actual release mechanism) ----
+  // Cam sits on the plug tail; its lobe supports the catch, which carries the shackle flange.
+  // Turn the bow -> cam rotates -> lobe support leaves -> catch drops -> flange free -> shackle pops.
+  const camGroup = new THREE.Group();
+  camGroup.position.set(0.62, 0.35, 0.195);
+  const camMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(camShape(), { depth: 0.03, bevelEnabled: false, curveSegments: 16 }),
+    balls.brassOuter
+  );
+  camGroup.add(camMesh);
+  const camPin = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), keywayMat);
+  camPin.position.z = 0.032;
+  camGroup.add(camPin);
+  section.add(camGroup);
+  const catchBlock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), steelBody);
+  catchBlock.position.set(0.59, 0.555, 0.245); // top face at 0.605 = flange underside at rest
+  section.add(catchBlock);
+  lock.add(section);
 
   // ---------------------------------------------------------------- pins + springs
   const springCurvePts = [];
@@ -194,29 +254,34 @@ export function createEpisode(engine) {
     return { group: g, keyPin, driver, spring, len: PIN_LEN[i], x };
   });
 
-  // ---------------------------------------------------------------- key (blade + turning bow)
-  const key = new THREE.Group();
-  const bladeShape = new THREE.Shape();
-  bladeShape.moveTo(TOP_PTS[0][0], KEY_BOT);
-  bladeShape.lineTo(TOP_PTS[TOP_PTS.length - 1][0], KEY_BOT);
-  for (let i = TOP_PTS.length - 1; i >= 0; i--) bladeShape.lineTo(TOP_PTS[i][0], TOP_PTS[i][1]);
-  bladeShape.closePath();
-  const blade = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(bladeShape, { depth: 0.05, bevelEnabled: false, curveSegments: 4 }),
-    balls.brassOuter
-  );
-  blade.position.z = KEY_Z;
-  key.add(blade);
-  const bow = new THREE.Group();
-  bow.position.set(-0.94, 0.44, KEY_Z + 0.025);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.042, 10, 28), balls.brassOuter);
-  bow.add(ring);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.05), balls.brassOuter);
-  neck.position.set(0.19, -0.09, 0);
-  neck.rotation.z = -0.42;
-  bow.add(neck);
-  key.add(bow);
-  lock.add(key);
+  // ---------------------------------------------------------------- keys (hero + wrong)
+  function makeKey(topPts, mat) {
+    const key = new THREE.Group();
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(topPts[0][0], KEY_BOT);
+    bladeShape.lineTo(topPts[topPts.length - 1][0], KEY_BOT);
+    for (let i = topPts.length - 1; i >= 0; i--) bladeShape.lineTo(topPts[i][0], topPts[i][1]);
+    bladeShape.closePath();
+    const blade = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(bladeShape, { depth: 0.05, bevelEnabled: false, curveSegments: 4 }),
+      mat
+    );
+    blade.position.z = KEY_Z;
+    key.add(blade);
+    const bow = new THREE.Group();
+    bow.position.set(-0.94, 0.44, KEY_Z + 0.025);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.042, 10, 28), mat);
+    bow.add(ring);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.05), mat);
+    neck.position.set(0.19, -0.09, 0);
+    neck.rotation.z = -0.42;
+    bow.add(neck);
+    key.add(bow);
+    lock.add(key);
+    return { group: key, bow };
+  }
+  const keyA = makeKey(TOP_PTS, balls.brassOuter);          // hero key (correct)
+  const keyWrong = makeKey(TOP_PTS_WRONG, balls.copper);   // wrong key — copper so it reads as "the other one"
 
   // ---------------------------------------------------------------- finale aura (silhouette of section body + shackle)
   const auraSrc = new THREE.Group();
@@ -232,12 +297,14 @@ export function createEpisode(engine) {
   const shadow = createDynamicShadow({ radiusX: 0.78, radiusZ: 0.42 });
   scene.add(shadow.mesh);
   const plBlocked = createCalloutPlate('BLOCKED', { bg: '#FF4B3A', color: '#FFFFFF', width: 0.8, height: 0.22 });
+  const plJam = createCalloutPlate('JAMMED!', { bg: '#FF4B3A', color: '#FFFFFF', width: 0.86, height: 0.22 });
   const plNotches = createCalloutPlate('5 NOTCHES', { bg: '#FFD43B', color: '#1E242C', width: 0.86, height: 0.22 });
   const plShear = createCalloutPlate('SHEAR LINE', { bg: '#29C7F2', color: '#FFFFFF', width: 0.95, height: 0.22 });
-  [plBlocked, plNotches, plShear].forEach((p) => scene.add(p));
+  const plates = [plBlocked, plJam, plNotches, plShear];
+  plates.forEach((p) => scene.add(p));
 
   const fxSparks = createPayoff(scene, 'sparks', { position: [-0.95, 0.45, 0.4], count: 16, seed: 5 });
-  const fxRing = createPayoff(scene, 'glowRing', { position: [0.9, 0.32, 0.2], radius: 0.4, color: '#FFE44D' });
+  const fxRing = createPayoff(scene, 'glowRing', { position: [0.59, 0.58, 0.3], radius: 0.3, color: '#FFE44D' });
   const fxDust = createPayoff(scene, 'dust', { position: [0, 0.1, 0.3], scale: 0.8 });
   const fxConfetti = createPayoff(scene, 'confetti', { position: [0, 1.7, 0.3], seed: 7 });
 
@@ -247,7 +314,7 @@ export function createEpisode(engine) {
       const pb = pbs[i];
       p.keyPin.position.y = pb + p.len / 2;
       p.driver.position.y = pb + p.len + DRIVER_LEN / 2;
-      const springLen = Math.max(0.12, CH_TOP - (pb + p.len + DRIVER_LEN) + 0.012 * Math.sin(wobbleT * 7 + i * 1.3));
+      const springLen = Math.max(0.08, CH_TOP - (pb + p.len + DRIVER_LEN) + 0.012 * Math.sin(wobbleT * 7 + i * 1.3));
       p.spring.scale.set(1, (springLen / SPRING.len) * springPop, 1);
       p.group.visible = springPop > 0.001;
     });
@@ -259,18 +326,22 @@ export function createEpisode(engine) {
     section.visible = false;
     section.scale.setScalar(1);
     shackle.visible = true;
-    shackle.position.y = 0;
-    shackle.rotation.z = 0;
-    key.visible = false;
-    key.position.x = KEY_START_X;
-    bow.rotation.z = 0;
-    boltAnchor.visible = true;
-    boltAnchor.scale.set(1, 1, 1);
+    shackle.position.set(0, 0, 0);
+    shackle.rotation.set(0, 0, 0);
+    [keyA, keyWrong].forEach((k) => {
+      k.group.visible = false;
+      k.group.position.set(KEY_START_X, 0, 0);
+      k.group.rotation.set(0, 0, 0);
+      k.bow.rotation.z = 0;
+    });
+    camGroup.rotation.z = 0;
+    catchBlock.position.set(0.59, 0.555, 0.245);
     pins.forEach((p) => { p.group.visible = false; p.spring.scale.set(1, 1, 1); });
     shearLine.visible = false;
     lineMat.opacity = 0;
-    // reset plate transforms too — hidden-but-positioned state would make seeks order-dependent
-    [plBlocked, plNotches, plShear].forEach((p) => {
+    shearLine.scale.x = 1;
+    plates.forEach((p) => {
+      // reset plate transforms too — hidden-but-positioned state would make seeks order-dependent
       p.visible = false;
       p.position.set(0, 0, 0);
       p.scale.setScalar(1);
@@ -293,6 +364,13 @@ export function createEpisode(engine) {
       update: (lc, t) => {
         exterior.visible = true;
         lock.position.y = Math.sin(t * 1.6) * 0.02;
+        // the hero key flies in and hovers at the keyhole — setup before any payoff
+        const inK = easeOut(smoothstep(0.6, 1.8, lc));
+        if (lc > 0.5) {
+          keyA.group.visible = true;
+          keyA.group.position.set(-2.65 + 2.9 * inK, 0.06 * Math.sin(t * 2.1) * inK, 0.04);
+          keyA.group.rotation.z = 0.08 * Math.sin(t * 1.7) * inK;
+        }
       } },
 
     { id: 'cutaway', start: 3.2, end: 7.0,
@@ -300,72 +378,98 @@ export function createEpisode(engine) {
       captions: [{ from: 0, text: 'five spring-loaded pins block the plug' }],
       look: { lighting: 'warmKey', dof: { focus: [0, 0.6, 0], range: 1.6, blurPx: 8 } },
       camera: { from: [0.15, 0.8, 5.3, 0, 0.6, 0], to: [-0.08, 0.75, 5.2, 0, 0.58, 0] },
-      update: (lc) => {
+      update: (lc, t) => {
         const s = swapToCutaway(0.25, 1.15, lc);
         exterior.visible = s.solidScale > 0.02;
         exterior.scale.setScalar(s.solidScale);
         section.visible = s.visible;
         section.scale.setScalar(0.8 * s.cutScale);
-        // pins drop into their channels, decelerating landing (no overshoot)
+        // assembly: pins rise INTO their channels compressing the springs, then the
+        // springs snap them back down across the shear line (spring drive made visible)
         const pbs = CH_X.map((x, i) => {
           const rest = profileHeight(x - KEY_START_X);
-          const k = easeOut(smoothstep(1.0 + i * 0.18, 1.9 + i * 0.18, lc));
-          return rest + 1.1 * (1 - k);
+          const rise = smoothstep(0.9 + i * 0.13, 1.6 + i * 0.13, lc);
+          const snap = easeOutBack(smoothstep(1.9 + i * 0.13, 2.35 + i * 0.13, lc));
+          return rest + RISE * rise * Math.max(0, 1 - snap);
         });
-        const springPop = lc > 1.6 ? pop(1.6, 2.1, lc) : 0.0001;
+        const springPop = lc > 0.7 ? pop(0.7, 1.1, lc) : 0.0001;
         applyPinState(pbs, springPop, lc);
-        showPlate(plBlocked, 2.2, 2.6, lc, -0.42, 1.18, 0.3);
+        showPlate(plBlocked, 2.9, 3.3, lc, -0.42, 1.18, 0.3);
       } },
 
-    { id: 'key', start: 7.0, end: 10.6,
+    { id: 'key', start: 7.0, end: 10.8,
       titles: [{ from: 0.1, text: 'STEP 1: THE KEY', color: '#DF6A38', sizePx: 86 }],
       captions: [{ from: 0, text: 'every notch lifts its pin to the line' }],
       look: { lighting: 'warmKey', dof: { focus: [0, 0.45, 0], range: 1.2, blurPx: 8 } },
       camera: { from: [-0.08, 0.75, 5.2, 0, 0.58, 0], to: [0.0, 0.66, 5.0, 0, 0.5, 0] },
+      shake: { at: 1.35, amp: 0.02, dur: 0.3 },
       update: (lc) => {
         showSection();
-        const tx = KEY_START_X * (1 - smoothstep(0.3, 2.9, lc));
-        key.visible = lc > 0.1;
-        key.position.x = tx;
-        applyPinState(pinBottomsFor(tx), 1, lc);
-        showPlate(plNotches, 2.0, 2.4, lc, 0.42, 1.18, 0.3);
+        const wrongIn = smoothstep(0.2, 1.2, lc);
+        const wrongOut = smoothstep(1.9, 2.35, lc);
+        const rightIn = smoothstep(2.35, 3.35, lc);
+        // wrong key: rides its own (bad) profile — one driver crosses, one is crushed high
+        const txW = KEY_START_X * (1 - wrongIn) + KEY_START_X * wrongOut;
+        const rightX = KEY_START_X * (1 - rightIn);
+        if (lc > 0.15 && rightIn < 0.999) {
+          keyWrong.group.visible = wrongIn > 0.01 && rightIn < 0.01;
+          keyWrong.group.position.x = txW;
+          // jam jiggle while it tries to turn
+          const jamEnv = smoothstep(1.2, 1.3, lc) * (1 - smoothstep(1.75, 1.9, lc));
+          keyWrong.bow.rotation.z = -0.16 * Math.sin((lc - 1.2) * 26) * jamEnv;
+        }
+        if (rightIn > 0.01) {
+          keyA.group.visible = true;
+          keyA.group.position.x = rightX;
+        }
+        const txForPins = rightIn > 0.01 ? rightX : txW;
+        const pts = rightIn > 0.01 ? TOP_PTS : TOP_PTS_WRONG;
+        applyPinState(pinBottomsFor(txForPins, pts), 1, lc);
+        if (rightIn > 0.01) keyWrong.group.visible = false;
+        showPlate(plJam, 1.3, 1.75, lc, 0.42, 1.18, 0.3);
+        showPlate(plNotches, 2.9, 3.35, lc, 0.42, 1.18, 0.3);
       } },
 
-    { id: 'align', start: 10.6, end: 13.8,
+    { id: 'align', start: 10.8, end: 13.8,
       titles: [{ from: 0.1, text: 'STEP 2: ALIGN', color: '#4DA6FF', sizePx: 86 }],
       captions: [{ from: 0, text: 'the gaps all meet at one line' }],
       look: { lighting: 'coolLab', dof: { focus: [0, 0.49, 0], range: 0.9, blurPx: 7 } },
       camera: { from: [0.0, 0.66, 5.0, 0, 0.5, 0], to: [0.0, 0.6, 4.9, 0, 0.47, 0] },
       update: (lc, t) => {
         showSection();
-        key.visible = true;
-        key.position.x = 0;
-        applyPinState(pinBottomsFor(0), 1, t); // living micro-wobble in the springs
+        keyA.group.visible = true;
+        keyA.group.position.x = 0;
+        // click-recoil: the stacks settle onto the line with a damped bounce
+        const pbs = pinBottomsFor(0).map((pb) => pb + 0.022 * Math.exp(-4 * lc) * Math.sin(22 * lc));
+        applyPinState(pbs, 1, t);
         shearLine.visible = true;
         lineMat.opacity = 0.4 + 0.45 * (0.5 + 0.5 * Math.sin(lc * 6));
         shearLine.scale.x = Math.max(0.001, smoothstep(0.3, 1.0, lc));
-        showPlate(plShear, 1.2, 1.6, lc, -0.25, -0.02, 0.3);
+        showPlate(plShear, 1.1, 1.5, lc, -0.25, -0.02, 0.3);
       } },
 
-    { id: 'turn', start: 13.8, end: 16.9,
-      titles: [{ from: 0.1, text: 'IT TURNS!', color: '#49A668', sizePx: 112 }],
-      captions: [{ from: 0, text: 'the pins align and the plug spins free' }],
-      look: { lighting: { from: 'coolLab', to: 'warmKey' }, dof: { focus: [0.1, 0.45, 0], range: 1.2, blurPx: 9 } },
-      triggers: [{ fx: fxSparks, at: 1.5 }, { fx: fxRing, at: 1.55 }],
-      shake: { at: 1.55, amp: 0.03, dur: 0.45 },
+    { id: 'turn', start: 13.8, end: 16.8,
+      titles: [{ from: 0.1, text: 'STEP 3: TURN', color: '#49A668', sizePx: 86 }],
+      captions: [{ from: 0, text: 'the cam turns and the catch drops' }],
+      look: { lighting: { from: 'coolLab', to: 'warmKey' }, dof: { focus: [0.3, 0.5, 0], range: 1.2, blurPx: 9 } },
+      triggers: [{ fx: fxSparks, at: 0.9 }, { fx: fxRing, at: 1.95 }], // ring after the catch has dropped
+      shake: { at: 1.6, amp: 0.03, dur: 0.45 },
       camera: { from: [0.0, 0.6, 4.9, 0, 0.47, 0], to: [0.12, 0.66, 5.15, 0.05, 0.5, 0] },
       update: (lc) => {
         showSection();
-        key.visible = true;
-        key.position.x = 0;
+        keyA.group.visible = true;
+        keyA.group.position.x = 0;
         applyPinState(pinBottomsFor(0), 1, lc);
-        bow.rotation.z = -2.2 * smoothstep(0.5, 1.4, lc);
-        boltAnchor.scale.x = Math.max(0.03, 1 - 0.97 * smoothstep(0.8, 1.6, lc));
+        // 1) bow turns -> 2) plug-tail cam rotates (lobe leaves the catch) ->
+        // 3) catch drops off the shackle flange — cause, effect, release
+        keyA.bow.rotation.z = -2.2 * smoothstep(0.4, 1.3, lc);
+        camGroup.rotation.z = -2.4 * smoothstep(0.5, 1.5, lc);
+        catchBlock.position.y = 0.555 - 0.1 * smoothstep(1.2, 1.8, lc);
         shearLine.visible = true;
         lineMat.opacity = 0.55 + 0.3 * (0.5 + 0.5 * Math.sin(lc * 6));
       } },
 
-    { id: 'open', start: 16.9, end: 20.0,
+    { id: 'open', start: 16.8, end: 20.0,
       titles: [{ from: 0.1, text: 'UNLOCKED!', color: '#FFD43B', sizePx: 112 }],
       captions: [{ from: 0, text: 'one wrong pin and it never opens' }],
       look: { lighting: { from: 'warmKey', to: 'goldenHour' }, dof: { focus: [0, 0.9, 0], range: 1.8, blurPx: 11 } },
@@ -373,15 +477,19 @@ export function createEpisode(engine) {
       camera: { from: [0.12, 0.66, 5.15, 0.05, 0.5, 0], to: [0.0, 0.9, 5.7, 0, 0.68, 0] },
       update: (lc) => {
         showSection();
-        key.visible = true;
-        key.position.x = 0;
-        bow.rotation.z = -2.2;
+        keyA.group.visible = true;
+        keyA.group.position.x = 0;
+        keyA.bow.rotation.z = -2.2;
         applyPinState(pinBottomsFor(0), 1, lc);
-        boltAnchor.scale.x = 0.03;
-        // shackle pops open with a settling bounce + living wobble
+        camGroup.rotation.z = -2.4;
+        catchBlock.position.y = 0.455; // stays dropped
+        // shackle releases on its captive (left) leg: tilt about the seated leg + small lift
         const k = easeOutBack(smoothstep(0.3, 1.0, lc));
-        shackle.position.y = 0.22 * k;
-        shackle.rotation.z = 0.04 * Math.sin(lc * 8) * Math.max(0, 1 - lc * 0.6);
+        const a = 0.16 * k;
+        const cx = -0.67, cy = 0.61;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        shackle.rotation.z = a;
+        shackle.position.set(cx - (ca * cx - sa * cy), cy - (sa * cx + ca * cy) + 0.04 * k, 0);
         aura.setReveal(smoothstep(0.4, 1.6, lc));
       } }
   ];
