@@ -1,0 +1,21 @@
+{
+  "name": "threejs-animation-engine",
+  "version": "1.0.0",
+  "description": "Deterministic 2-tone cel-shaded 3D animation engine in Three.js for 9:16 explainer Shorts",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "npx --yes http-server . -p 4173 -c-1",
+    "qa": "node scripts/qa.js",
+    "render": "node scripts/render.js"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

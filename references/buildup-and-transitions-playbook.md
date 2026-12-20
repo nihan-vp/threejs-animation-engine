@@ -6,7 +6,7 @@ How the two "assemble it step by step" Shorts were planned, built, transitioned,
 ## 1. Workflow (in order)
 1. **Plan on paper first**: hook (0-3.4 s) -> N stages of 3.4-4.4 s -> payoff. One title + one <=38-char caption per stage, one callout plate per stage, one new part per stage.
 2. **Gate 0**: read style + mistakes docs, view sheet1..5.
-3. **Author the episode** as one file in `assets/engine/episodes/<id>_nihanvp.js` (work in a copy; never pollute the skill dir).
+3. **Author the episode** as one file in `engine/episodes/<id>_nihanvp.js` (work in a copy; never pollute the skill dir).
 4. **Gate 1/2 QA**: `python3 scripts/qa_sheet.py --episode <id> --times t1,t2,...` (12-15 frames, native 1080x1920, 5 columns). Fix, re-run until clean.
 5. **Gate 3**: render in resumable chunks, encode, `-xerror` verify, copy with fsync, sha256 compare, 6-frame strip from the destination file.
 
@@ -72,7 +72,7 @@ Easing helpers used everywhere: `smoothstep`, `easeOutBack` (c1=1.70158), `easeI
 8. Never rely on object state surviving between frames (resumable render re-seeks arbitrary frames).
 
 ## 7. Sandbox/runtime notes
-- Browser: Playwright Chromium at `/opt/pw-browsers` (SwiftShader GL). three.js: `cd assets/engine && npm install three@0.160.0` (the server maps `/node_modules/` to `assets/engine/node_modules`, override with `THREE_ROOT`).
+- Browser: Playwright Chromium at `/opt/pw-browsers` (SwiftShader GL). three.js: `npm install` (the server maps `/node_modules/` to `engine/node_modules`, override with `THREE_ROOT`).
 - Speed: ~0.8-1.8 frames/s on 1 CPU at 1080x1920. A bash call dies at 300 s, so loop `timeout 285 python3 scripts/render_episode.py --episode <id> --audio a.wav --out /tmp/x.mp4 --duration <s> --workers 1 --resume` until all frames exist; the last run encodes. A 31 s Short = ~930 frames = 4 chunks.
 - Frames go to `/tmp/<episode>_frames` (`--frame-dir` to override).
 - No TTS here: make a silent 48 kHz stereo WAV (`ffmpeg -f lavfi -i anullsrc=r=48000:cl=stereo -t <dur> a.wav`) and mux a real voiceover later. Say so to the user.
