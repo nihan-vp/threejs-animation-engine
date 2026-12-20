@@ -318,7 +318,7 @@ export function createElectricArc(options = {}) {
 
     if (energyMul <= 0.005) {
       boltObj.mesh.visible = false;
-      if (light) light.intensity = 0;
+      if (light) { light.intensity = 0; light.position.set(0, 0, 0); } // canonical dark state for any seek order
       return;
     }
     boltObj.mesh.visible = true;
@@ -416,7 +416,7 @@ export function createElectricAura(options = {}) {
   group.update = (t, intensityMul = 1.0) => {
     if (intensityMul <= 0.005) {
       boltObj.mesh.visible = false;
-      if (light) light.intensity = 0;
+      if (light) { light.intensity = 0; light.position.set(0, 0, 0); } // canonical dark state for any seek order
       return;
     }
     boltObj.mesh.visible = true;

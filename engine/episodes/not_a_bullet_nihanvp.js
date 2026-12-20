@@ -297,12 +297,15 @@ export function createEpisode(engine) {
 
   function hideAll() {
     heroCart.root.visible = false;
+    heroCart.root.scale.setScalar(1); // finale beat shrinks it — earlier beats assume full size
     heroCart.aura.setReveal(0);
     heroShadow.mesh.visible = false;
     dropDust.group.visible = false;
     caliper.group.visible = false;
     endScale.group.visible = false;
     powderPour.mesh.visible = false;
+    powderPour.mesh.rotation.set(0, 0, 0); // primer beat tilts it — B04 pour assumes flat
+    powderPour.mesh.position.set(0, 0, 0);
     floorTrail.mesh.visible = false;
     explosionSmoke.visible = false;
     explosionFire.visible = false;
@@ -315,6 +318,8 @@ export function createEpisode(engine) {
     cartoonFuse.group.visible = false;
     primerSpark.visible = false;
     chamberGroup.visible = false;
+    chamberGroup.position.set(-0.95, 1.38, 0); // base placement — later beats move it, earlier beats assume base
+    chamber.setFiringPinStrike(0); // reset the pin — strikes must not persist across seeks
     chamberGas.mesh.visible = false;
     gauge.group.visible = false;
     arrowPushRight.visible = false;

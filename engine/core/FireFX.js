@@ -729,6 +729,12 @@ export function createRealFire(options = {}) {
     currentIntensity = Math.max(0, v);
     flameUniforms.uIntensity.value = currentIntensity;
     if (emberUniforms) emberUniforms.uIntensity.value = currentIntensity;
+    if (light) {
+      // Keep the PointLight in lock-step with intensity — a hidden flame must not
+      // keep a stale glow (and setIntensity(0) must reach the same state on every seek).
+      light.intensity = baseLightIntensity * currentIntensity;
+      if (currentIntensity <= 0) light.position.copy(lightOffset);
+    }
   };
 
   group.update = (t) => {

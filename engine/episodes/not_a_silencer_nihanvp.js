@@ -294,6 +294,7 @@ export function createEpisode(engine) {
     muzzleSmoke.visible = false;
     muzzleFire.visible = false;
     muzzleFire.setIntensity(0);
+    muzzleFire.scale.setScalar(0.56); // creation scale — blast beats animate it, rewind beat doesn't
     shockRing.visible = false;
     bullet.root.visible = false;
     baffleGas.mesh.visible = false;
@@ -429,6 +430,7 @@ export function createEpisode(engine) {
             muzzleFire.visible = true;
             muzzleFire.position.set(muzzleX + 0.12, muzzleY - 0.16, 0.02);
             muzzleFire.setIntensity(fireEnv * 1.15);
+            muzzleFire.scale.setScalar(lerp(0.38, 0.68, smoothstep(0.0, 0.18, revAge))); // same envelope as the blast beat
             muzzleFire.update(t);
           }
         }

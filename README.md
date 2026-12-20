@@ -170,6 +170,9 @@ Then open an episode, e.g.
 ### 3. QA before you render
 
 ```bash
+# Headless determinism check — every frame must be seek-order independent
+npm run smoke padlock_nihanvp
+
 # Native 1080x1920 contact sheet of key frames
 python3 scripts/qa_sheet.py --episode buildup_template_nihanvp \
   --times 1.0,4.0,8.0,12.0,16.0 --out /tmp/qa_sheet.jpg
@@ -212,6 +215,7 @@ All episodes live in [`engine/episodes/`](engine/episodes/) and are selected wit
 | `not_a_bullet_nihanvp` | 77.6 s | The flagship mechanical explainer — CAD cutaways, volumetric explosions, gauges, rifling. Reference: sheets 1–3. |
 | `anc_earphone_nihanvp` | 37.0 s | Everyday-tech explainer with living Starlight environments, wave ribbons, and pumping diaphragms. Reference: sheet 4. |
 | `not_a_silencer_nihanvp` | 15.2 s | Multi-environment mechanical explainer. Reference: sheet 5. |
+| `padlock_nihanvp` | 20.0 s | **New** — pin-tumbler cutaway explainer: hatched CAD section, pins that ride the key profile so shear-line alignment is emergent, bolt retract, finale aura. Determinism-verified; pending Gate 1/2 visual sign-off. |
 | `drone_buildup_nihanvp` | 31.0 s | Part-by-part build-up: hook pull-back, 6 formation stages, cutaway swap, lift-off. Template for any assemble-it video. |
 | `thermos_nihanvp` | 23.5 s | Cutaway explainer: lathe exterior, hatched extruded section, 3D heat arrows (conduction / radiation / convection), steam, finale aura. |
 
@@ -416,6 +420,7 @@ Never jump straight to a multi-thousand-frame render. Advance gate by gate:
 | `scripts/qa_sheet.py` | Gate 1/2 QA: native-res key frames tiled into one contact sheet + console/page error log. |
 | `scripts/check_layout.py` | Automatic layout QA: plate/title/caption overflow, console errors, and a ~10 s state-leak (non-determinism) test. Run before every full render. |
 | `scripts/run_qa.py` | QA contact sheets from an episode's `qaShots`/`qaCameras` (Pillow stitching). |
+| `scripts/smoke_test.mjs` | **Headless determinism QA** (`npm run smoke [episodeId]`): renders every frame forward on one episode instance and backward on a fresh instance and requires byte-identical scene state — the definitive seek-order/state-leak check, no browser needed. |
 | `scripts/qa.js` | Node QA panel capture (`npm run qa`). |
 | `scripts/render.js` | Node chunked renderer (`npm run render`). |
 | `scripts/build_foley_mix.py` | Episode-specific Foley SFX synthesizer/mixer example (edit the hardcoded paths for your episode). |

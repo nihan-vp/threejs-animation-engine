@@ -369,15 +369,26 @@ export function createEpisode(engine) {
       z5ArcTop.update(t);
       z5Aura.update(t);
       z5Sparks.play(t, Math.floor(t / 1.15) * 1.15);
+    } else {
+      // Hidden zone: extinguish the electric lights so no stale glow leaks into other beats
+      // (arc update() has no energy argument — zero the exposed light directly).
+      [z5ArcL, z5ArcR, z5ArcTop].forEach((a) => {
+        if (a.light) { a.light.intensity = 0; a.light.position.set(0, 0, 0); }
+      });
+      z5Aura.update(t, 0);
     }
 
     const v6 = near(-40.0);
     z6FireL.visible = z6FireR.visible = z6Jet.visible = v6;
-    if (v6) {
-      z6FireL.update(t);
-      z6FireR.update(t);
-      z6Jet.update(t);
-    }
+    // Drive intensity + light every frame: hidden flames go fully dark (stateless from t,
+    // so a fresh seek and a sequential render always agree), visible flames keep their preset look.
+    const i6 = (f) => (v6 ? (f.userData.config.intensity ?? 1.0) : 0);
+    z6FireL.setIntensity(i6(z6FireL));
+    z6FireR.setIntensity(i6(z6FireR));
+    z6Jet.setIntensity(i6(z6Jet));
+    z6FireL.update(t);
+    z6FireR.update(t);
+    z6Jet.update(t);
 
     const v7 = (camZ - (-48.0)) > -6.0 && (camZ - (-48.0)) < 10.5;
     z7Glass.visible = v7;
