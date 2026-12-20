@@ -215,7 +215,7 @@ All episodes live in [`engine/episodes/`](engine/episodes/) and are selected wit
 | `not_a_bullet_nihanvp` | 77.6 s | The flagship mechanical explainer — CAD cutaways, volumetric explosions, gauges, rifling. Reference: sheets 1–3. |
 | `anc_earphone_nihanvp` | 37.0 s | Everyday-tech explainer with living Starlight environments, wave ribbons, and pumping diaphragms. Reference: sheet 4. |
 | `not_a_silencer_nihanvp` | 15.2 s | Multi-environment mechanical explainer. Reference: sheet 5. |
-| `padlock_nihanvp` | 20.0 s | **New** — pin-tumbler cutaway explainer: hatched CAD section, pins that ride the key profile so shear-line alignment is emergent, bolt retract, finale aura. Determinism-verified; pending Gate 1/2 visual sign-off. |
+| `padlock_nihanvp` | 20.0 s | **New** — pin-tumbler cutaway explainer: hatched CAD section, pins that ride the key profile so shear-line alignment is emergent, wrong-key jam beat, plug-tail cam → catch → shackle release, finale aura. Determinism-verified; pending Gate 1/2 visual sign-off. |
 | `drone_buildup_nihanvp` | 31.0 s | Part-by-part build-up: hook pull-back, 6 formation stages, cutaway swap, lift-off. Template for any assemble-it video. |
 | `thermos_nihanvp` | 23.5 s | Cutaway explainer: lathe exterior, hatched extruded section, 3D heat arrows (conduction / radiation / convection), steam, finale aura. |
 
