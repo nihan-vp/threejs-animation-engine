@@ -8,11 +8,10 @@
 //   turn: bow+cam rotate, catch drops off the shackle flange -> open: shackle releases
 //   on its captive leg, aura + confetti.
 import * as THREE from 'three';
-import { createWorkbenchEnv } from '../world/StoryEnvironments.js';
 import { createCalloutPlate } from '../world/AncProps.js';
 import { createExtrudedCADPart } from '../world/SuppressorProps.js';
 import { createBallisticsMaterials } from '../world/BallisticsProps.js';
-import { createDynamicShadow } from '../world/WorkshopStudio.js';
+import { createWorkshopStudio, createDynamicShadow } from '../world/WorkshopStudio.js';
 import {
   createToonMaterial, createMetallicToonMaterial,
   createCADHatchMaterial, createSilhouetteAura
@@ -43,11 +42,11 @@ const CH_TOP = 0.95;
 const PIN_R = 0.058;
 const PIN_LEN = [0.15, 0.12, 0.17, 0.13, 0.16]; // key-pin lengths → unique tooth heights
 const DRIVER_LEN = 0.20;
-const SPRING = { len: 0.30, r: 0.045, coils: 5, tube: 0.013 };
+const SPRING = { len: 0.30, r: 0.045, coils: 4, tube: 0.011 };
 const KEY_START_X = -2.2;
 const PIN_Z = 0.22;
 const KEY_Z = 0.215;
-const RISE = 0.30;                 // assembly rise height (pins push springs up)
+const RISE = 0.24;                 // assembly rise height (pins push springs up)
 
 // Key top profile (local x → top y). Seated (tx=0) each tooth top equals SHEAR_Y - PIN_LEN[i],
 // so driver bottoms land exactly on the shear line — alignment is emergent, not animated.
@@ -120,9 +119,8 @@ function camShape(rBase = 0.09, rLobe = 0.155, a0 = Math.PI * 0.28, a1 = Math.PI
 
 export function createEpisode(engine) {
   const scene = engine.scene;
-  const env = createWorkbenchEnv();
-  scene.add(env.root);
-  scene.background = new THREE.Color('#D6E4D5');
+  // Gold-standard stage: neutral WorkshopStudio (warm tiles + pegboard + @nihanvp watermark)
+  createWorkshopStudio(engine, { watermark: '@nihanvp', wallZ: -3.2 });
 
   const balls = createBallisticsMaterials();
   const steelBody = createMetallicToonMaterial('#BCC9D8', { specThreshold: 0.966, specStrength: 0.58 });
@@ -146,11 +144,46 @@ export function createEpisode(engine) {
   shell.position.z = -BODY.depth / 2;
   exterior.add(shell);
   const keyhole = new THREE.Mesh(new THREE.CircleGeometry(0.08, 24), keywayMat);
-  keyhole.position.set(0, 0.62, 0.216);
+  keyhole.position.set(0, 0.62, 0.234);
   exterior.add(keyhole);
-  const keySlot = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.36), keywayMat);
-  keySlot.position.set(0, 0.44, 0.216);
+  // brass escutcheon: slot bottom flush with the plug floor (KEY_BOT = 0.24)
+  const escMat = createToonMaterial('#F4C444');
+  const slotBack = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.46), escMat);
+  slotBack.position.set(0, 0.43, 0.232);
+  exterior.add(slotBack);
+  const escRing = new THREE.Mesh(new THREE.RingGeometry(0.084, 0.126, 32), escMat);
+  escRing.position.set(0, 0.62, 0.233);
+  exterior.add(escRing);
+  const keySlot = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.38), keywayMat);
+  keySlot.position.set(0, 0.43, 0.235);
   exterior.add(keySlot);
+  // @nihanvp face badge (branding rule: every screen carries the handle)
+  const badgeCv = document.createElement('canvas');
+  badgeCv.width = 256; badgeCv.height = 72;
+  const bctx = badgeCv.getContext('2d');
+  bctx.fillStyle = '#1E242C'; bctx.fillRect(0, 0, 256, 72);
+  bctx.strokeStyle = '#F4C444'; bctx.lineWidth = 5; bctx.strokeRect(4, 4, 248, 64);
+  bctx.fillStyle = '#F4C444'; bctx.font = '700 44px "DM Sans", Arial, sans-serif';
+  bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+  bctx.fillText('@nihanvp', 128, 40);
+  const badgeTex = new THREE.CanvasTexture(badgeCv);
+  badgeTex.colorSpace = THREE.SRGBColorSpace;
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1125), new THREE.MeshBasicMaterial({ map: badgeTex }));
+  badge.position.set(0.42, 0.16, 0.2345);
+  exterior.add(badge);
+  // crisp cel highlight streaks (gold rule: vector-cel, never airbrushed)
+  const sheenMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.5, depthWrite: false });
+  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.12), sheenMat);
+  sheen.position.set(-0.24, 0.94, 0.236);
+  sheen.rotation.z = -0.09;
+  sheen.userData.noInk = true;
+  exterior.add(sheen);
+  const sheen2 = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.06),
+    new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.42, depthWrite: false }));
+  sheen2.position.set(-0.52, 0.79, 0.236);
+  sheen2.rotation.z = -0.09;
+  sheen2.userData.noInk = true;
+  exterior.add(sheen2);
   lock.add(exterior);
 
   // ---------------------------------------------------------------- shackle (always present) + section stubs
@@ -229,6 +262,28 @@ export function createEpisode(engine) {
   const catchBlock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), steelBody);
   catchBlock.position.set(0.59, 0.555, 0.245); // top face at 0.605 = flange underside at rest
   section.add(catchBlock);
+
+  // Red force arrows (gold rule: bold red arrows carry the mechanism beats)
+  const redMat = createToonMaterial('#FF4B2B');
+  const arcArrow = new THREE.Group();
+  const arcSpan = Math.PI * 1.2;
+  const arcMesh = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.02, 8, 48, arcSpan), redMat);
+  const arcHead = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.13, 12), redMat);
+  arcHead.position.set(Math.cos(arcSpan) * 0.235, Math.sin(arcSpan) * 0.235, 0);
+  arcHead.rotation.z = arcSpan + Math.PI / 2;
+  arcArrow.add(arcMesh, arcHead);
+  arcArrow.position.z = 0.105; // rides in front of everything, spins with the cam
+  arcArrow.visible = false;
+  camGroup.add(arcArrow);
+  const dropArrow = new THREE.Group();
+  const dropShaft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.03), redMat);
+  dropShaft.position.y = 0.07;
+  const dropHead = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.14, 12), redMat);
+  dropHead.position.y = -0.06;
+  dropArrow.add(dropShaft, dropHead);
+  dropArrow.position.set(0.59, 0.365, 0.31);
+  dropArrow.visible = false;
+  section.add(dropArrow);
   lock.add(section);
 
   // ---------------------------------------------------------------- pins + springs
@@ -240,7 +295,7 @@ export function createEpisode(engine) {
     springCurvePts.push(new THREE.Vector3(Math.cos(a) * SPRING.r, -k * SPRING.len, Math.sin(a) * SPRING.r));
   }
   const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springCurvePts), 64, SPRING.tube, 8, false);
-  const springMat = createMetallicToonMaterial('#D7DEE6', { specThreshold: 0.97, specStrength: 0.5 });
+  const springMat = createMetallicToonMaterial('#E9EFF6', { specThreshold: 0.968, specStrength: 0.55 });
   const pins = CH_X.map((x, i) => {
     const g = new THREE.Group();
     g.position.set(x, 0, PIN_Z);
@@ -290,23 +345,27 @@ export function createEpisode(engine) {
   auraSrc.add(auraBody);
   const auraShackle = new THREE.Mesh(shackleGeo, steelBody);
   auraSrc.add(auraShackle);
-  const aura = createSilhouetteAura(auraSrc, { minY: -0.05, maxY: 1.85 });
+  const aura = createSilhouetteAura(auraSrc, { minY: -0.05, maxY: 1.85, innerOffset: 0.02, outerOffset: 0.075 });
   lock.add(aura.group);
 
   // ---------------------------------------------------------------- floor shadow + plates + payoffs
-  const shadow = createDynamicShadow({ radiusX: 0.78, radiusZ: 0.42 });
+  const shadow = createDynamicShadow({ radiusX: 0.86, radiusZ: 0.46 });
   scene.add(shadow.mesh);
   const plBlocked = createCalloutPlate('BLOCKED', { bg: '#FF4B3A', color: '#FFFFFF', width: 0.8, height: 0.22 });
   const plJam = createCalloutPlate('JAMMED!', { bg: '#FF4B3A', color: '#FFFFFF', width: 0.86, height: 0.22 });
   const plNotches = createCalloutPlate('5 NOTCHES', { bg: '#FFD43B', color: '#1E242C', width: 0.86, height: 0.22 });
   const plShear = createCalloutPlate('SHEAR LINE', { bg: '#29C7F2', color: '#FFFFFF', width: 0.95, height: 0.22 });
   const plates = [plBlocked, plJam, plNotches, plShear];
-  plates.forEach((p) => scene.add(p));
+  plates.forEach((p) => {
+    p.material.depthWrite = false; // transparent quad must not stamp depth -> no rectangular ink halo
+    scene.add(p);
+  });
 
   const fxSparks = createPayoff(scene, 'sparks', { position: [-0.95, 0.45, 0.4], count: 16, seed: 5 });
-  const fxRing = createPayoff(scene, 'glowRing', { position: [0.59, 0.58, 0.3], radius: 0.3, color: '#FFE44D' });
+  const fxRing = createPayoff(scene, 'glowRing', { position: [0.59, 0.58, 0.3], radius: 0.24, color: '#FFE44D' });
   const fxDust = createPayoff(scene, 'dust', { position: [0, 0.1, 0.3], scale: 0.8 });
   const fxConfetti = createPayoff(scene, 'confetti', { position: [0, 1.7, 0.3], seed: 7 });
+  const fxConfetti2 = createPayoff(scene, 'confetti', { position: [-0.35, 1.65, 0.3], seed: 13 });
 
   // ---------------------------------------------------------------- per-frame state application
   function applyPinState(pbs, springPop = 1, wobbleT = 0) {
@@ -314,7 +373,7 @@ export function createEpisode(engine) {
       const pb = pbs[i];
       p.keyPin.position.y = pb + p.len / 2;
       p.driver.position.y = pb + p.len + DRIVER_LEN / 2;
-      const springLen = Math.max(0.08, CH_TOP - (pb + p.len + DRIVER_LEN) + 0.012 * Math.sin(wobbleT * 7 + i * 1.3));
+      const springLen = Math.max(0.11, CH_TOP - (pb + p.len + DRIVER_LEN) + 0.012 * Math.sin(wobbleT * 7 + i * 1.3));
       p.spring.scale.set(1, (springLen / SPRING.len) * springPop, 1);
       p.group.visible = springPop > 0.001;
     });
@@ -335,6 +394,8 @@ export function createEpisode(engine) {
       k.bow.rotation.z = 0;
     });
     camGroup.rotation.z = 0;
+    arcArrow.visible = false;
+    dropArrow.visible = false;
     catchBlock.position.set(0.59, 0.555, 0.245);
     pins.forEach((p) => { p.group.visible = false; p.spring.scale.set(1, 1, 1); });
     shearLine.visible = false;
@@ -360,30 +421,34 @@ export function createEpisode(engine) {
       titles: [{ from: 0.2, text: 'HOW A LOCK WORKS', color: '#FFD43B', sizePx: 78 }],
       captions: [{ from: 0, text: 'a lock is just a tiny secret code' }],
       look: { lighting: { from: 'neutral', to: 'warmKey' }, dof: { focus: [0, 0.7, 0], range: 1.6, blurPx: 10 } },
-      camera: { from: [0.55, 0.95, 4.8, 0, 0.7, 0], to: [0.15, 0.8, 5.3, 0, 0.6, 0] },
+      camera: { from: [0.45, 1.0, 7.2, 0, 0.74, 0], to: [0.08, 0.9, 6.95, 0, 0.68, 0], fov: 33 },
       update: (lc, t) => {
         exterior.visible = true;
-        lock.position.y = Math.sin(t * 1.6) * 0.02;
-        // the hero key flies in and hovers at the keyhole — setup before any payoff
-        const inK = easeOut(smoothstep(0.6, 1.8, lc));
-        if (lc > 0.5) {
+        lock.position.y = 0; // grounded on the studio floor — no float
+        // key enters on a diagonal, presents itself AT the keyhole, settles to slot height
+        const inK = easeOut(smoothstep(0.5, 1.6, lc));
+        const settle = smoothstep(1.6, 2.6, lc);
+        if (lc > 0.45) {
           keyA.group.visible = true;
-          keyA.group.position.set(-2.65 + 2.9 * inK, 0.06 * Math.sin(t * 2.1) * inK, 0.04);
-          keyA.group.rotation.z = 0.08 * Math.sin(t * 1.7) * inK;
+          const kx = (-2.9 + 2.9 * inK) + 0.1 * settle;
+          const ky = (0.18 + 0.12 * inK) * (1 - settle);
+          const kr = (-0.4 + 0.3 * inK) * (1 - settle);
+          keyA.group.position.set(kx, ky + 0.02 * Math.sin(t * 2.4) * inK * (1 - settle), 0.04);
+          keyA.group.rotation.z = kr;
         }
       } },
 
     { id: 'cutaway', start: 3.2, end: 7.0,
       titles: [{ from: 0.1, text: 'THE CUTAWAY', color: '#29C7F2', sizePx: 92 }],
-      captions: [{ from: 0, text: 'five spring-loaded pins block the plug' }],
+      captions: [{ from: 0, text: 'spring-loaded pins block the plug' }],
       look: { lighting: 'warmKey', dof: { focus: [0, 0.6, 0], range: 1.6, blurPx: 8 } },
-      camera: { from: [0.15, 0.8, 5.3, 0, 0.6, 0], to: [-0.08, 0.75, 5.2, 0, 0.58, 0] },
+      camera: { from: [0.08, 0.9, 6.95, 0, 0.68, 0], to: [-0.05, 0.84, 6.7, 0, 0.62, 0], fov: 33 },
       update: (lc, t) => {
         const s = swapToCutaway(0.25, 1.15, lc);
         exterior.visible = s.solidScale > 0.02;
         exterior.scale.setScalar(s.solidScale);
         section.visible = s.visible;
-        section.scale.setScalar(0.8 * s.cutScale);
+        section.scale.setScalar(s.cutScale); // full scale: channels/stubs/cam/pins share world coords
         // assembly: pins rise INTO their channels compressing the springs, then the
         // springs snap them back down across the shear line (spring drive made visible)
         const pbs = CH_X.map((x, i) => {
@@ -394,14 +459,14 @@ export function createEpisode(engine) {
         });
         const springPop = lc > 0.7 ? pop(0.7, 1.1, lc) : 0.0001;
         applyPinState(pbs, springPop, lc);
-        showPlate(plBlocked, 2.9, 3.3, lc, -0.42, 1.18, 0.3);
+        showPlate(plBlocked, 2.9, 3.3, lc, -0.25, 1.18, 0.3);
       } },
 
     { id: 'key', start: 7.0, end: 10.8,
       titles: [{ from: 0.1, text: 'STEP 1: THE KEY', color: '#DF6A38', sizePx: 86 }],
-      captions: [{ from: 0, text: 'every notch lifts its pin to the line' }],
+      captions: [{ from: 0, text: 'each notch lifts a pin to the line' }],
       look: { lighting: 'warmKey', dof: { focus: [0, 0.45, 0], range: 1.2, blurPx: 8 } },
-      camera: { from: [-0.08, 0.75, 5.2, 0, 0.58, 0], to: [0.0, 0.66, 5.0, 0, 0.5, 0] },
+      camera: { from: [-0.05, 0.84, 6.7, 0, 0.62, 0], to: [0.0, 0.76, 6.55, -0.08, 0.55, 0], fov: 33 },
       shake: { at: 1.35, amp: 0.02, dur: 0.3 },
       update: (lc) => {
         showSection();
@@ -426,15 +491,16 @@ export function createEpisode(engine) {
         const pts = rightIn > 0.01 ? TOP_PTS : TOP_PTS_WRONG;
         applyPinState(pinBottomsFor(txForPins, pts), 1, lc);
         if (rightIn > 0.01) keyWrong.group.visible = false;
-        showPlate(plJam, 1.3, 1.75, lc, 0.42, 1.18, 0.3);
-        showPlate(plNotches, 2.9, 3.35, lc, 0.42, 1.18, 0.3);
+        showPlate(plJam, 1.3, 1.75, lc, 0.25, 1.18, 0.3);
+        if (lc > 1.85) plJam.visible = false; // showPlate never auto-hides — clear when the jam beat ends
+        showPlate(plNotches, 2.9, 3.35, lc, 0.25, 1.18, 0.3);
       } },
 
     { id: 'align', start: 10.8, end: 13.8,
       titles: [{ from: 0.1, text: 'STEP 2: ALIGN', color: '#4DA6FF', sizePx: 86 }],
       captions: [{ from: 0, text: 'the gaps all meet at one line' }],
       look: { lighting: 'coolLab', dof: { focus: [0, 0.49, 0], range: 0.9, blurPx: 7 } },
-      camera: { from: [0.0, 0.66, 5.0, 0, 0.5, 0], to: [0.0, 0.6, 4.9, 0, 0.47, 0] },
+      camera: { from: [0.0, 0.76, 6.55, -0.08, 0.55, 0], to: [0.0, 0.72, 6.45, -0.08, 0.5, 0], fov: 33 },
       update: (lc, t) => {
         showSection();
         keyA.group.visible = true;
@@ -445,7 +511,7 @@ export function createEpisode(engine) {
         shearLine.visible = true;
         lineMat.opacity = 0.4 + 0.45 * (0.5 + 0.5 * Math.sin(lc * 6));
         shearLine.scale.x = Math.max(0.001, smoothstep(0.3, 1.0, lc));
-        showPlate(plShear, 1.1, 1.5, lc, -0.25, -0.02, 0.3);
+        showPlate(plShear, 1.1, 1.5, lc, -0.25, 1.18, 0.3);
       } },
 
     { id: 'turn', start: 13.8, end: 16.8,
@@ -454,7 +520,7 @@ export function createEpisode(engine) {
       look: { lighting: { from: 'coolLab', to: 'warmKey' }, dof: { focus: [0.3, 0.5, 0], range: 1.2, blurPx: 9 } },
       triggers: [{ fx: fxSparks, at: 0.9 }, { fx: fxRing, at: 1.95 }], // ring after the catch has dropped
       shake: { at: 1.6, amp: 0.03, dur: 0.45 },
-      camera: { from: [0.0, 0.6, 4.9, 0, 0.47, 0], to: [0.12, 0.66, 5.15, 0.05, 0.5, 0] },
+      camera: { from: [0.0, 0.72, 6.45, -0.08, 0.5, 0], to: [0.05, 0.74, 6.3, -0.04, 0.53, 0], fov: 33 },
       update: (lc) => {
         showSection();
         keyA.group.visible = true;
@@ -464,17 +530,22 @@ export function createEpisode(engine) {
         // 3) catch drops off the shackle flange — cause, effect, release
         keyA.bow.rotation.z = -2.2 * smoothstep(0.4, 1.3, lc);
         camGroup.rotation.z = -2.4 * smoothstep(0.5, 1.5, lc);
-        catchBlock.position.y = 0.555 - 0.1 * smoothstep(1.2, 1.8, lc);
+        const dropK = smoothstep(1.2, 1.8, lc);
+        catchBlock.position.y = 0.555 - 0.1 * dropK;
+        // red force arrows: rotation arc rides the cam, drop arrow rides the catch
+        arcArrow.visible = lc > 0.45 && lc < 2.5;
+        dropArrow.visible = lc > 1.15 && lc < 2.5;
+        dropArrow.position.y = 0.555 - 0.1 * dropK - 0.19;
         shearLine.visible = true;
         lineMat.opacity = 0.55 + 0.3 * (0.5 + 0.5 * Math.sin(lc * 6));
       } },
 
     { id: 'open', start: 16.8, end: 20.0,
       titles: [{ from: 0.1, text: 'UNLOCKED!', color: '#FFD43B', sizePx: 112 }],
-      captions: [{ from: 0, text: 'one wrong pin and it never opens' }],
+      captions: [{ from: 0, text: 'the shackle lifts off its catch' }],
       look: { lighting: { from: 'warmKey', to: 'goldenHour' }, dof: { focus: [0, 0.9, 0], range: 1.8, blurPx: 11 } },
-      triggers: [{ fx: fxDust, at: 0.7 }, { fx: fxConfetti, at: 0.9 }],
-      camera: { from: [0.12, 0.66, 5.15, 0.05, 0.5, 0], to: [0.0, 0.9, 5.7, 0, 0.68, 0] },
+      triggers: [{ fx: fxDust, at: 0.7 }, { fx: fxConfetti, at: 0.9 }, { fx: fxConfetti2, at: 2.15 }],
+      camera: { from: [0.05, 0.74, 6.3, -0.04, 0.53, 0], to: [0.0, 0.98, 7.4, 0, 0.78, 0], fov: 33 },
       update: (lc) => {
         showSection();
         keyA.group.visible = true;
@@ -498,7 +569,7 @@ export function createEpisode(engine) {
     stages,
     hideAll,
     setEnv: () => {},
-    payoffs: [fxSparks, fxRing, fxDust, fxConfetti]
+    payoffs: [fxSparks, fxRing, fxDust, fxConfetti, fxConfetti2]
   });
   const qaShots = runner.qaTimes().map((s, i) => ({ name: `QA${String(i + 1).padStart(2, '0')}`, frame: Math.round(s * 30) }));
   return { update: runner.update, getOverlay: runner.getOverlay, qaShots, qaCameras: [], readyPromise: Promise.resolve() };
